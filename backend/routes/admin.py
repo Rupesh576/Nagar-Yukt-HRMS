@@ -5,7 +5,7 @@ API routes for recruitment admins.
 """
 
 from flask import Blueprint, request, jsonify, session
-from models import db, Job, Application, User
+from models import db, Job, Application, User, CandidateProfile
 
 admin_bp = Blueprint(
     'admin',
@@ -56,34 +56,6 @@ def admin_dashboard():
 # ---------------------------
 # View Applications for Job
 # ---------------------------
-@admin_bp.route('/job/<int:job_id>/applications', methods=['GET'])
-def view_applications(job_id):
-    """
-    GET /api/admin/job/<job_id>/applications
-    """
-
-    if not admin_required():
-        return jsonify({"error": "Unauthorized"}), 401
-
-    applications = (
-        db.session.query(Application, User)
-        .join(User, Application.candidate_id == User.id)
-        .filter(Application.job_id == job_id)
-        .all()
-    )
-
-    result = []
-    for application, user in applications:
-        result.append({
-            "application_id": application.id,
-            "candidate_id": user.id,
-            "candidate_name": user.name,
-            "email": user.email,
-            "status": application.status
-        })
-
-    return jsonify(result), 200
-
 
 # ---------------------------
 # Create Job
@@ -136,3 +108,37 @@ def shortlist_candidate(application_id):
     db.session.commit()
 
     return jsonify({"message": "Candidate shortlisted"}), 200
+
+
+# ---------------------------
+# View Applications for Job
+# ---------------------------
+@admin_bp.route('/job/<int:job_id>/applications', methods=['GET'])
+def view_applications(job_id):
+    """
+    GET /api/admin/job/<job_id>/applications
+    """
+
+    if not admin_required():
+        return jsonify({"error": "Unauthorized"}), 401
+
+    # FIXED: Correctly join Application -> CandidateProfile -> User
+    applications = (
+        db.session.query(Application, User)
+        .join(CandidateProfile, Application.candidate_id == CandidateProfile.id)
+        .join(User, CandidateProfile.user_id == User.id)
+        .filter(Application.job_id == job_id)
+        .all()
+    )
+
+    result = []
+    for application, user in applications:
+        result.append({
+            "application_id": application.id,
+            "candidate_id": user.id,
+            "candidate_name": user.name,
+            "email": user.email,
+            "status": application.status
+        })
+
+    return jsonify(result), 200

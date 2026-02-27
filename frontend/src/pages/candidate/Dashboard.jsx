@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Layout from "../../components/Layout";
+import CandidateLayout from "../../components/CandidateLayout";
 
 function CandidateDashboard() {
   const [user, setUser] = useState(null);
@@ -13,7 +13,7 @@ function CandidateDashboard() {
   }, []);
 
   return (
-    <Layout>
+    <CandidateLayout>
       <h2>Candidate Dashboard</h2>
 
       {user && (
@@ -22,7 +22,7 @@ function CandidateDashboard() {
           <p>Email: {user.email}</p>
         </div>
       )}
-    </Layout>
+    </CandidateLayout>
   );
 }
 

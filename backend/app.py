@@ -1,8 +1,8 @@
-# backend/app.py
-
 from flask import Flask, send_from_directory
 from flask_cors import CORS
 from models import db
+from dotenv import load_dotenv # <-- NEW: Import dotenv
+import os
 
 from routes.auth import auth_bp
 from routes.candidate import candidate_bp
@@ -11,7 +11,8 @@ from routes.hr import hr_bp
 from routes.employee import employee_bp
 from routes.leaves import leaves_bp
 
-import os
+# <-- NEW: Load the hidden variables from .env file
+load_dotenv() 
 
 app = Flask(__name__, static_folder="../frontend/dist", static_url_path="/")
 
@@ -19,17 +20,26 @@ app = Flask(__name__, static_folder="../frontend/dist", static_url_path="/")
 # Configuration
 # -----------------------
 
-BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+# <-- NEW: Check for cloud database URL first
+database_url = os.environ.get("DATABASE_URL")
 
-app.config["SQLALCHEMY_DATABASE_URI"] = (
-    "sqlite:///" + os.path.join(BASE_DIR, "instance", "database.db")
-)
+if not database_url:
+    # Fallback to local SQLite if no cloud URL is found
+    BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+    database_url = "sqlite:///" + os.path.join(BASE_DIR, "instance", "database.db")
+elif database_url.startswith("postgres://"):
+    # SQLAlchemy requires 'postgresql://', but some cloud providers give 'postgres://'
+    # This safely fixes that common typo automatically.
+    database_url = database_url.replace("postgres://", "postgresql://", 1)
+
+app.config["SQLALCHEMY_DATABASE_URI"] = database_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-app.config["SECRET_KEY"] = "dev-secret-key"
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-key") # <-- NEW: Secure secret key
 
 db.init_app(app)
 CORS(app, supports_credentials=True)
 
+# ... (keep the rest of your app.py exactly the same below this line) ...
 # -----------------------
 # Register Blueprints
 # -----------------------

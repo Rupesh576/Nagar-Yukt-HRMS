@@ -1,5 +1,5 @@
 import { useState } from "react";
-import Layout from "../../components/Layout";
+import AdminLayout from "../../components/AdminLayout";
 
 function CreateEmployee() {
   const [form, setForm] = useState({
@@ -49,7 +49,7 @@ function CreateEmployee() {
   };
 
   return (
-    <Layout>
+    <AdminLayout>
       <h2>Create Employee</h2>
 
       {error && <p className="error">{error}</p>}
@@ -106,7 +106,7 @@ function CreateEmployee() {
 
         <button type="submit">Create Employee</button>
       </form>
-    </Layout>
+    </AdminLayout>
   );
 }
 

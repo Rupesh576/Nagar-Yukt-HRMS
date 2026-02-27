@@ -14,10 +14,12 @@ hr_bp = Blueprint(
     url_prefix='/api/hr'
 )
 
-
+# --- SECURITY FIX: Allow BOTH 'hr' and 'admin' roles ---
 def hr_required():
-    # Allow case-insensitive 'hr' in session role
-    return 'user_id' in session and session.get('role', '').lower() == 'hr'
+    if 'user_id' not in session:
+        return False
+    role = session.get('role', '').lower()
+    return role in ['hr', 'admin']
 
 
 @hr_bp.route('/dashboard', methods=['GET'])
@@ -26,7 +28,6 @@ def hr_dashboard():
     GET /api/hr/dashboard
     Returns basic HR dashboard info.
     """
-
     if not hr_required():
         return jsonify({"error": "Unauthorized"}), 401
 
@@ -65,7 +66,6 @@ def create_employee():
     POST /api/hr/create-employee
     Converts selected candidate into employee.
     """
-
     if not hr_required():
         return jsonify({"error": "Unauthorized"}), 401
 
@@ -73,15 +73,40 @@ def create_employee():
 
     candidate = CandidateProfile.query.get(data.get('candidate_id'))
     if not candidate:
-        return jsonify({"error": "Candidate not found"}), 404
+        return jsonify({"error": "Candidate not found in database. Ensure this ID exists!"}), 404
 
+    # --- DATABASE FIX 1: Split candidate name into First & Last ---
+    user = User.query.get(candidate.user_id)
+    name_parts = user.name.split(" ", 1)
+    first_name = name_parts[0]
+    last_name = name_parts[1] if len(name_parts) > 1 else ""
+
+    # --- DATABASE FIX 2: Find or create the Department to get a valid department_id ---
+    dept_name = data.get('department', 'Unassigned')
+    department = Department.query.filter_by(name=dept_name).first()
+    if not department:
+        department = Department(name=dept_name)
+        db.session.add(department)
+        db.session.commit() # Save it so we get an ID number
+
+    # Safely parse the joining date
+    try:
+        doj = datetime.strptime(data.get('date_of_joining'), '%Y-%m-%d').date()
+    except (ValueError, TypeError):
+        doj = date.today()
+
+    # --- DATABASE FIX 3: Map to the strict models.py schema ---
     employee = Employee(
         user_id=candidate.user_id,
-        employee_code=data['employee_code'],
-        department=data['department'],
-        designation=data['designation'],
-        pay_grade=data['pay_grade'],
-        date_of_joining=data['date_of_joining'],
+        employee_code=data.get('employee_code'),
+        first_name=first_name,
+        last_name=last_name,
+        email=user.email,                 # <--- ADD THIS LINE
+        phone=getattr(user, 'phone', ''), # <--- ADD THIS LINE (just in case)
+        department_id=department.id,      # Required strictly by PostgreSQL
+        department=department.name,       # Required string
+        position=data.get('designation'), # Maps designation to position
+        joining_date=doj,
         status='active'
     )
 
@@ -100,7 +125,6 @@ def transfer_employee():
     POST /api/hr/transfer
     Handles employee transfer.
     """
-
     if not hr_required():
         return jsonify({"error": "Unauthorized"}), 401
 
@@ -116,15 +140,13 @@ def transfer_employee():
         from_location=data.get('from_location'),
         to_department=data['to_department'],
         to_location=data.get('to_location'),
-        effective_date=data['effective_date'],
+        effective_date=datetime.strptime(data['effective_date'], '%Y-%m-%d').date(),
         order_number=data.get('order_number'),
         reason=data.get('reason')
     )
 
     db.session.add(transfer)
-
     employee.department = data['to_department']
-
     db.session.commit()
 
     return jsonify({
@@ -135,9 +157,7 @@ def transfer_employee():
 
 @hr_bp.route('/employees', methods=['GET'])
 def list_employees():
-    """GET /api/hr/employees
-    Returns employees in a shape suitable for the frontend dashboard.
-    """
+    """GET /api/hr/employees"""
     if not hr_required():
         return jsonify({"error": "Unauthorized"}), 401
 
@@ -146,12 +166,7 @@ def list_employees():
     for e in employees:
         name = f"{e.first_name} {e.last_name}" if e.first_name or e.last_name else None
         dept = e.department or (e.department_obj.name if e.department_obj else None)
-        joined = None
-        if e.joining_date:
-            try:
-                joined = e.joining_date.strftime('%b %d, %Y')
-            except Exception:
-                joined = str(e.joining_date)
+        joined = e.joining_date.strftime('%b %d, %Y') if e.joining_date else None
         out.append({
             "id": e.employee_code,
             "name": name,
@@ -197,11 +212,12 @@ def get_attendance():
         emp = r.employee
         if not emp:
             continue
-        # compute totals
+        
         lb_sum = db.session.query(db.func.coalesce(db.func.sum(LeaveBalance.used + LeaveBalance.pending), 0)).filter(
             LeaveBalance.employee_id == emp.id,
             LeaveBalance.year == today.year
         ).scalar() or 0
+        
         late_count = Attendance.query.filter(
             Attendance.employee_id == emp.id,
             Attendance.date >= one_year_ago,
@@ -265,7 +281,6 @@ def hr_stats():
     today = date.today()
     present_today = Attendance.query.filter_by(date=today, status='present').count()
 
-    # onLeave: count leave_requests approved and overlapping today
     on_leave = LeaveRequest.query.filter(
         LeaveRequest.status == 'approved',
         LeaveRequest.start_date <= today,
@@ -279,4 +294,4 @@ def hr_stats():
         "presentToday": present_today,
         "onLeave": on_leave,
         "departments": dept_count
-    }), 200
+    }), 200             

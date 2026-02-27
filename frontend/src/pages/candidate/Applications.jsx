@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Layout from "../../components/Layout";
+import CandidateLayout from "../../components/CandidateLayout";
 
 function CandidateApplications() {
   const [applications, setApplications] = useState([]);
@@ -13,7 +13,7 @@ function CandidateApplications() {
   }, []);
 
   return (
-    <Layout>
+    <CandidateLayout>
       <h2>My Applications</h2>
 
       <div className="job-list">
@@ -26,7 +26,7 @@ function CandidateApplications() {
           </div>
         ))}
       </div>
-    </Layout>
+    </CandidateLayout>
   );
 }
 

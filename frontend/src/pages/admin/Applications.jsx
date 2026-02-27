@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../../components/Layout";
+import AdminLayout from "../../components/AdminLayout";
 
 function AdminApplications() {
   const { jobId } = useParams();
@@ -29,7 +29,7 @@ function AdminApplications() {
   };
 
   return (
-    <Layout>
+    <AdminLayout>
       <h2>Applications</h2>
 
       {applications.map((app) => (
@@ -45,7 +45,7 @@ function AdminApplications() {
           )}
         </div>
       ))}
-    </Layout>
+    </AdminLayout>
   );
 }
 
